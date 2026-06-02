@@ -1,0 +1,1915 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>GIFvault Pro – Social GIF Gallery</title>
+  <style>
+    *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+
+    html, body {
+      width:100%; height:100%;
+      background:#09090b;
+      font-family:'Syne','Segoe UI',Arial,sans-serif;
+      color:#e4e4e7;
+      overflow-x:hidden;
+      cursor:default;
+    }
+
+    /* ── Particle canvas fixed behind everything ── */
+    #canvas {
+      position:fixed;
+      inset:0;
+      z-index:0;
+      pointer-events:none;
+    }
+
+    /* ── Navbar ── */
+    nav {
+      position:fixed;
+      top:0; left:0; right:0;
+      z-index:100;
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      padding:14px 28px;
+      background:rgba(9,9,11,.88);
+      backdrop-filter:blur(20px);
+      border-bottom:1px solid #27272a;
+    }
+    .nav-left {
+      display:flex; align-items:center; gap:8px;
+      font-size:16px; font-weight:700;
+      text-decoration:none; color:#a3e635;
+      letter-spacing:.08em;
+      text-transform:uppercase;
+    }
+    .nav-links {
+      display:flex; align-items:center; gap:6px;
+      list-style:none;
+      margin-left:auto;
+      margin-right:auto;
+    }
+    .nav-links a {
+      font-size:14px; color:#71717a;
+      text-decoration:none; padding:7px 12px;
+      border-radius:6px;
+      display:flex; align-items:center; gap:4px;
+      transition:color .15s, background .15s;
+    }
+    .nav-links a:hover { 
+      background:rgba(163,230,53,.1);
+      color:#a3e635;
+    }
+
+    .btn-download {
+      display:flex; align-items:center; gap:7px;
+      background:#a3e635; color:#09090b;
+      border:none; border-radius:8px;
+      padding:10px 18px;
+      font-size:13px; font-weight:700;
+      cursor:pointer;
+      transition:opacity .2s;
+      text-transform:uppercase;
+      letter-spacing:.04em;
+    }
+    .btn-download:hover { opacity:.88; }
+
+    /* ── Main content area ── */
+    main {
+      position:relative;
+      z-index:10;
+      padding:80px 24px 80px;
+      min-height:100vh;
+    }
+
+    /* ── Header inside main ── */
+    .header-section {
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:16px;
+      flex-wrap:wrap;
+      margin-bottom:24px;
+      padding:14px 0;
+    }
+
+    .search-wrap { 
+      flex:1; 
+      min-width:180px; 
+      max-width:460px;
+      position:relative; 
+    }
+    .search-wrap .sico { 
+      position:absolute; 
+      left:12px; 
+      top:50%;
+      transform:translateY(-50%); 
+      pointer-events:none; 
+      color:#71717a;
+      transition:color .2s; 
+      z-index:1; 
+    }
+    #searchInput {
+      width:100%; 
+      background:#18181b; 
+      border:1px solid #27272a; 
+      border-radius:8px;
+      color:#e4e4e7; 
+      font-family:'DM Mono',monospace;
+      font-size:.82rem;
+      padding:10px 14px 10px 38px; 
+      outline:none;
+      transition:border-color .2s, box-shadow .2s;
+    }
+    #searchInput::placeholder { color:#71717a; }
+    #searchInput:focus { 
+      border-color:#3f6212;
+      box-shadow:0 0 0 3px rgba(163,230,53,.12); 
+    }
+    .search-wrap:focus-within .sico { color:#a3e635; }
+
+    .header-right { 
+      display:flex;
+      align-items:center; 
+      gap:10px; 
+    }
+    .count-badge { 
+      font-family:'DM Mono',monospace;
+      font-size:.73rem; 
+      color:#71717a; 
+      white-space:nowrap; 
+    }
+    .count-badge strong { color:#a3e635; }
+
+    /* ── Masonry grid ── */
+    .masonry-grid { columns:4 auto; column-gap:14px; }
+    @media (max-width:1100px) { .masonry-grid { columns:3 auto; } }
+    @media (max-width:700px)  { .masonry-grid { columns:2 auto; } }
+    @media (max-width:420px)  { .masonry-grid { columns:1 auto; } }
+
+    /* ── Card ── */
+    .gif-card {
+      break-inside:avoid; 
+      margin-bottom:14px;
+      border-radius:12px; 
+      overflow:hidden;
+      position:relative;
+      background:#111113; 
+      border:1px solid #27272a;
+      transition:transform .28s cubic-bezier(.34,1.56,.64,1), box-shadow .28s, border-color .2s;
+      will-change:transform;
+    }
+    .gif-card:hover { 
+      transform:translateY(-4px) scale(1.018);
+      box-shadow:0 18px 52px rgba(0,0,0,.7), 0 0 0 1px #3f6212;
+      border-color:#3f6212;
+      z-index:2; 
+    }
+    .gif-card .media-wrap { position:relative; cursor:zoom-in; }
+    .gif-card img { 
+      display:block; 
+      width:100%; 
+      height:auto;
+      object-fit:cover; 
+      transition:opacity .35s; 
+    }
+    .gif-card img.lazy { opacity:0; }
+    .gif-card img.lazy.loaded { opacity:1; }
+
+    .shimmer {
+      position:absolute; inset:0; border-radius:inherit;
+      background:linear-gradient(90deg, #111113 25%, #1c1c20 50%, #111113 75%);
+      background-size:200% 100%; 
+      animation:shimmer 1.4s infinite;
+    }
+    .gif-card.card-loaded .shimmer { display:none; }
+    @keyframes shimmer { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
+
+    .gif-card .overlay {
+      position:absolute; inset:0;
+      background:linear-gradient(to top, rgba(0,0,0,.85) 0%, transparent 52%);
+      opacity:0; 
+      transition:opacity .22s;
+      display:flex; 
+      flex-direction:column;
+      justify-content:flex-end;
+      padding:12px; 
+      gap:6px; 
+      pointer-events:none;
+    }
+    .gif-card:hover .overlay { opacity:1; }
+
+    .tag-list { display:flex; flex-wrap:wrap; gap:4px; }
+    .tag {
+      font-family:'DM Mono',monospace; 
+      font-size:.6rem;
+      background:rgba(163,230,53,.14); 
+      color:#a3e635;
+      border:1px solid #3f6212; 
+      border-radius:4px;
+      padding:2px 6px; 
+      text-transform:lowercase;
+    }
+
+    .card-caption { 
+      padding:8px 12px 0; 
+      font-size:.78rem;
+      color:#e4e4e7; 
+      line-height:1.5; 
+      background:#111113; 
+    }
+    .card-caption:empty { display:none; }
+
+    .card-footer { 
+      display:flex; 
+      align-items:center; 
+      gap:8px;
+      padding:8px 12px; 
+      border-top:1px solid #27272a;
+      background:#111113; 
+    }
+    .avatar { 
+      width:26px; 
+      height:26px; 
+      border-radius:50%;
+      background:#3f6212; 
+      color:#a3e635; 
+      font-size:.65rem;
+      font-weight:700; 
+      font-family:'DM Mono',monospace; 
+      display:flex;
+      align-items:center; 
+      justify-content:center; 
+      flex-shrink:0;
+      text-transform:uppercase; 
+    }
+    .card-meta { flex:1; min-width:0; }
+    .card-author { 
+      font-size:.72rem; 
+      font-weight:600;
+      color:#e4e4e7; 
+      white-space:nowrap; 
+      overflow:hidden;
+      text-overflow:ellipsis; 
+    }
+    .card-time { 
+      font-family:'DM Mono',monospace; 
+      font-size:.6rem;
+      color:#71717a; 
+    }
+    .card-actions { 
+      display:flex; 
+      align-items:center; 
+      gap:6px;
+      margin-left:auto; 
+    }
+    .action-btn {
+      background:none; 
+      border:none; 
+      cursor:pointer;
+      color:#71717a;
+      display:flex; 
+      align-items:center; 
+      gap:3px;
+      font-family:'DM Mono',monospace; 
+      font-size:.65rem;
+      padding:4px 6px; 
+      border-radius:6px; 
+      transition:color .18s, background .18s;
+    }
+    .action-btn:hover { 
+      color:#e4e4e7;
+      background:#18181b; 
+    }
+    .action-btn.liked { color:#f87171; }
+    .action-btn.liked svg { fill:#f87171; stroke:#f87171; }
+    .btn-delete { 
+      background:none; 
+      border:none; 
+      cursor:pointer;
+      color:#71717a; 
+      padding:4px; 
+      border-radius:5px; 
+      transition:color .18s; 
+      line-height:1; 
+    }
+    .btn-delete:hover { color:#f87171; }
+
+    /* ── Empty State ── */
+    #emptyState { display:none; text-align:center; padding:100px 20px; color:#71717a; }
+    #emptyState.visible { display:block; }
+    #emptyState .empty-icon { font-size:3rem; margin-bottom:14px; opacity:.35; }
+    #emptyState p { font-size:.88rem; font-family:'DM Mono',monospace; }
+    #emptyState .empty-cta {
+      display:inline-flex; 
+      align-items:center; 
+      gap:6px;
+      margin-top:18px;
+      background:#18181b; 
+      border:1px solid #27272a;
+      color:#e4e4e7;
+      font-family:'Syne',sans-serif; 
+      font-size:.8rem; 
+      padding:9px 16px;
+      border-radius:8px; 
+      cursor:pointer; 
+      transition:border-color .2s;
+    }
+    #emptyState .empty-cta:hover { border-color:#3f6212; }
+
+    /* ── Modal ── */
+    .modal-backdrop {
+      display:none; 
+      position:fixed; 
+      inset:0; 
+      z-index:500;
+      background:rgba(0,0,0,.88); 
+      backdrop-filter:blur(8px);
+      align-items:center; 
+      justify-content:center; 
+      padding:20px;
+    }
+    .modal-backdrop.open { display:flex; animation:fadeIn .18s ease; }
+    @keyframes fadeIn { from{opacity:0} to{opacity:1} }
+
+    .modal {
+      background:#111113; 
+      border:1px solid #27272a;
+      border-radius:16px;
+      width:100%; 
+      max-width:520px; 
+      max-height:92vh;
+      overflow-y:auto;
+      animation:slideUp .22s cubic-bezier(.34,1.26,.64,1);
+    }
+    @keyframes slideUp { from{transform:translateY(24px) scale(.97);opacity:0} to{transform:translateY(0) scale(1);opacity:1} }
+
+    .modal-header {
+      display:flex; 
+      align-items:center;
+      justify-content:space-between;
+      padding:18px 20px; 
+      border-bottom:1px solid #27272a;
+      position:sticky; 
+      top:0; 
+      background:#111113;
+      z-index:1;
+    }
+    .modal-title { 
+      font-size:.95rem; 
+      font-weight:700;
+      letter-spacing:.04em; 
+    }
+    .modal-close {
+      background:none; 
+      border:1px solid #27272a;
+      border-radius:6px;
+      color:#71717a; 
+      font-size:1.1rem; 
+      cursor:pointer;
+      width:32px; 
+      height:32px; 
+      display:flex; 
+      align-items:center; 
+      justify-content:center;
+      transition:color .18s, border-color .18s;
+    }
+    .modal-close:hover { 
+      color:#e4e4e7;
+      border-color:#3f3f46; 
+    }
+    .modal-body { 
+      padding:20px; 
+      display:flex;
+      flex-direction:column; 
+      gap:16px; 
+    }
+
+    /* ── Tabs ── */
+    .tab-row { 
+      display:flex; 
+      border:1px solid #27272a;
+      border-radius:8px; 
+      overflow:hidden; 
+      background:#18181b; 
+    }
+    .tab-btn { 
+      flex:1; 
+      background:none; 
+      border:none;
+      cursor:pointer; 
+      color:#71717a; 
+      font-family:'Syne',sans-serif;
+      font-size:.8rem; 
+      font-weight:600; 
+      padding:10px 8px; 
+      transition:color .18s, background .18s; 
+      letter-spacing:.03em; 
+    }
+    .tab-btn.active { 
+      background:#111113;
+      color:#e4e4e7; 
+      box-shadow:inset 0 0 0 1px #27272a;
+      border-radius:7px; 
+      margin:2px; 
+    }
+
+    /* ── Drop zone ── */
+    .drop-zone {
+      border:2px dashed #27272a; 
+      border-radius:10px;
+      padding:36px 20px; 
+      text-align:center; 
+      cursor:pointer;
+      transition:border-color .2s, background .2s; 
+      position:relative; 
+      background:#18181b;
+    }
+    .drop-zone.drag-over { 
+      border-color:#a3e635;
+      background:rgba(163,230,53,.12); 
+    }
+    .drop-zone input[type="file"] { 
+      position:absolute;
+      inset:0; 
+      opacity:0; 
+      cursor:pointer; 
+      width:100%; 
+      height:100%; 
+    }
+    .drop-icon { font-size:2.4rem; margin-bottom:8px; }
+    .drop-zone p { 
+      color:#71717a; 
+      font-size:.82rem;
+      font-family:'DM Mono',monospace; 
+    }
+    .drop-zone strong { color:#a3e635; }
+    .drop-zone .file-types { 
+      margin-top:6px; 
+      font-size:.68rem;
+      color:#71717a; 
+      opacity:.7; 
+    }
+
+    /* ── File preview ── */
+    #filePreview { 
+      display:none; 
+      align-items:center; 
+      gap:12px;
+      background:#18181b; 
+      border:1px solid #27272a;
+      border-radius:8px; 
+      padding:10px 14px; 
+    }
+    #filePreview.show { display:flex; }
+    #previewThumb { 
+      width:52px; 
+      height:52px; 
+      object-fit:cover;
+      border-radius:6px; 
+      flex-shrink:0; 
+    }
+    #previewName { 
+      font-family:'DM Mono',monospace;
+      font-size:.72rem; 
+      color:#e4e4e7; 
+      flex:1; 
+      min-width:0;
+      white-space:nowrap; 
+      overflow:hidden; 
+      text-overflow:ellipsis; 
+    }
+    #clearFile { 
+      background:none; 
+      border:none; 
+      color:#71717a;
+      cursor:pointer; 
+      font-size:1rem; 
+      padding:2px; 
+      transition:color .18s;
+      flex-shrink:0; 
+    }
+    #clearFile:hover { color:#f87171; }
+
+    /* ── URL pane ── */
+    #urlPane { display:none; flex-direction:column; gap:10px; }
+    #urlPane.show { display:flex; }
+    #urlPreviewImg { 
+      display:none; 
+      width:100%; 
+      max-height:180px;
+      object-fit:cover; 
+      border-radius:8px; 
+      border:1px solid #27272a;
+    }
+    #urlPreviewImg.show { display:block; }
+
+    /* ── Form fields ── */
+    label.field-label { 
+      display:block; 
+      font-size:.74rem;
+      font-weight:600; 
+      color:#71717a; 
+      margin-bottom:5px;
+      letter-spacing:.05em; 
+      text-transform:uppercase; 
+    }
+    .field-input, .field-textarea {
+      width:100%; 
+      background:#18181b; 
+      border:1px solid #27272a; 
+      border-radius:8px;
+      color:#e4e4e7; 
+      font-family:'DM Mono',monospace;
+      font-size:.83rem;
+      padding:10px 14px; 
+      outline:none; 
+      transition:border-color .2s, box-shadow .2s;
+    }
+    .field-input:focus, .field-textarea:focus {
+      border-color:#3f6212; 
+      box-shadow:0 0 0 3px rgba(163,230,53,.12); 
+    }
+    .field-input::placeholder, .field-textarea::placeholder {
+      color:#71717a; 
+    }
+    .field-textarea { 
+      resize:vertical; 
+      min-height:70px;
+      font-family:'Syne',sans-serif; 
+    }
+    .field-hint { 
+      font-family:'DM Mono',monospace;
+      font-size:.65rem; 
+      color:#71717a; 
+      margin-top:4px; 
+    }
+    .author-row { display:flex; gap:10px; }
+    .author-row > * { flex:1; }
+
+    .btn-submit {
+      width:100%; 
+      background:#a3e635; 
+      color:#09090b;
+      font-family:'Syne',sans-serif; 
+      font-weight:700;
+      font-size:.88rem;
+      letter-spacing:.04em; 
+      text-transform:uppercase;
+      border:none; 
+      border-radius:8px; 
+      padding:13px;
+      cursor:pointer;
+      transition:opacity .2s, transform .15s;
+    }
+    .btn-submit:hover { opacity:.88; transform:translateY(-1px); }
+    .btn-submit:disabled { opacity:.4; cursor:not-allowed; transform:none; }
+
+    .field-error { 
+      color:#f87171; 
+      font-size:.72rem;
+      font-family:'DM Mono',monospace; 
+      margin-top:4px; 
+      display:none; 
+    }
+    .field-error.show { display:block; }
+
+    /* ── Lightbox ── */
+    #lightbox { 
+      display:none; 
+      position:fixed; 
+      inset:0;
+      z-index:900; 
+      background:rgba(0,0,0,.94); 
+      align-items:center;
+      justify-content:center; 
+      backdrop-filter:blur(8px); 
+    }
+    #lightbox.open { display:flex; animation:fadeIn .2s ease; }
+    #lightbox img { 
+      max-width:min(92vw,840px); 
+      max-height:88vh;
+      border-radius:12px; 
+      box-shadow:0 30px 100px rgba(0,0,0,.9);
+      animation:popIn .24s cubic-bezier(.34,1.46,.64,1); 
+    }
+    @keyframes popIn { from{transform:scale(.86);opacity:0} to{transform:scale(1);opacity:1} }
+
+    .lb-close { 
+      position:absolute; 
+      top:18px; 
+      right:22px;
+      background:rgba(255,255,255,.07); 
+      border:1px solid #27272a;
+      border-radius:8px; 
+      color:#71717a; 
+      font-size:1.2rem;
+      cursor:pointer; 
+      width:38px; 
+      height:38px; 
+      display:flex;
+      align-items:center; 
+      justify-content:center; 
+      transition:color .18s, border-color .18s; 
+    }
+    .lb-close:hover { 
+      color:#e4e4e7;
+      border-color:#3f3f46; 
+    }
+
+    /* ── Toast ── */
+    #toast { 
+      position:fixed; 
+      bottom:28px; 
+      left:50%;
+      transform:translateX(-50%) translateY(20px);
+      background:#18181b; 
+      border:1px solid #27272a;
+      color:#e4e4e7; 
+      font-family:'DM Mono',monospace; 
+      font-size:.8rem;
+      padding:10px 20px; 
+      border-radius:8px; 
+      z-index:1000; 
+      opacity:0;
+      transition:opacity .25s, transform .25s; 
+      pointer-events:none;
+      white-space:nowrap; 
+    }
+    #toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+    #toast.success { border-color:#3f6212; color:#a3e635; }
+    #toast.error { border-color:#f87171; color:#f87171; }
+
+    /* ── Comment Panel ── */
+    .comment-panel { 
+      display:none; 
+      position:fixed; 
+      right:0; 
+      top:0; 
+      bottom:0; 
+      width:min(380px,100vw); 
+      z-index:800;
+      background:#111113; 
+      border-left:1px solid #27272a;
+      flex-direction:column; 
+    }
+    .comment-panel.open { display:flex; animation:slideInR .22s ease; }
+    @keyframes slideInR { from{transform:translateX(100%)} to{transform:translateX(0)} }
+
+    .cp-header { 
+      display:flex; 
+      align-items:center;
+      justify-content:space-between; 
+      padding:16px 18px; 
+      border-bottom:1px solid #27272a; 
+    }
+    .cp-title { font-size:.9rem; font-weight:700; }
+    .cp-close { 
+      background:none; 
+      border:none; 
+      color:#71717a;
+      cursor:pointer; 
+      font-size:1.1rem; 
+      padding:2px; 
+      transition:color .18s;
+    }
+    .cp-close:hover { color:#e4e4e7; }
+
+    .cp-preview { 
+      padding:10px 18px; 
+      border-bottom:1px solid #27272a; 
+    }
+    .cp-preview img { 
+      width:100%; 
+      max-height:160px;
+      object-fit:cover; 
+      border-radius:8px; 
+    }
+
+    .cp-comments { 
+      flex:1; 
+      overflow-y:auto; 
+      padding:12px 18px;
+      display:flex; 
+      flex-direction:column; 
+      gap:10px; 
+    }
+    .comment-item { 
+      display:flex; 
+      gap:8px; 
+      animation:fadeIn .18s ease; 
+    }
+    .comment-avatar { 
+      width:28px; 
+      height:28px; 
+      border-radius:50%;
+      background:#18181b; 
+      border:1px solid #27272a;
+      font-family:'DM Mono',monospace; 
+      font-size:.62rem; 
+      display:flex;
+      align-items:center; 
+      justify-content:center; 
+      color:#71717a;
+      flex-shrink:0; 
+      text-transform:uppercase; 
+    }
+    .comment-body { flex:1; }
+    .comment-name { 
+      font-size:.73rem; 
+      font-weight:600;
+      color:#e4e4e7; 
+    }
+    .comment-text { 
+      font-size:.78rem; 
+      color:#71717a;
+      line-height:1.45; 
+      margin-top:2px; 
+    }
+    .comment-time { 
+      font-family:'DM Mono',monospace;
+      font-size:.58rem; 
+      color:#3f3f46; 
+      margin-top:2px; 
+    }
+    .no-comments { 
+      text-align:center; 
+      color:#71717a;
+      font-family:'DM Mono',monospace; 
+      font-size:.78rem; 
+      padding:30px 0;
+      opacity:.5; 
+    }
+
+    .cp-input-row { 
+      padding:12px 18px; 
+      border-top:1px solid #27272a; 
+      display:flex; 
+      gap:8px; 
+      align-items:flex-end; 
+    }
+    .cp-input-row textarea { 
+      flex:1; 
+      background:#18181b;
+      border:1px solid #27272a; 
+      border-radius:8px; 
+      color:#e4e4e7;
+      font-family:'Syne',sans-serif; 
+      font-size:.8rem; 
+      padding:9px 12px;
+      outline:none; 
+      resize:none; 
+      height:40px; 
+      max-height:100px;
+      transition:border-color .2s, box-shadow .2s; 
+    }
+    .cp-input-row textarea:focus { 
+      border-color:#3f6212;
+      box-shadow:0 0 0 2px rgba(163,230,53,.12); 
+    }
+    .cp-input-row textarea::placeholder { color:#71717a; }
+
+    .btn-send { 
+      background:#a3e635; 
+      border:none;
+      border-radius:8px; 
+      color:#09090b; 
+      cursor:pointer; 
+      padding:9px 14px;
+      font-family:'Syne',sans-serif; 
+      font-weight:700; 
+      font-size:.78rem;
+      transition:opacity .18s; 
+      white-space:nowrap; 
+    }
+    .btn-send:hover { opacity:.85; }
+
+    /* ── USER PROFILE ── */
+    .profile-btn {
+      background:none;
+      border:1px solid #27272a;
+      border-radius:20px;
+      padding:8px 16px;
+      color:#e4e4e7;
+      cursor:pointer;
+      display:flex;
+      align-items:center;
+      gap:8px;
+      font-size:.85rem;
+      transition:border-color .2s, background .2s;
+    }
+    .profile-btn:hover {
+      border-color:#a3e635;
+      background:rgba(163,230,53,.1);
+    }
+    .profile-avatar {
+      width:24px;
+      height:24px;
+      border-radius:50%;
+      background:#a3e635;
+      color:#09090b;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      font-size:.7rem;
+      font-weight:700;
+    }
+
+    /* ── LOGIN MODAL ── */
+    .login-modal {
+      display:none;
+      position:fixed;
+      inset:0;
+      z-index:600;
+      background:rgba(0,0,0,.88);
+      backdrop-filter:blur(8px);
+      align-items:center;
+      justify-content:center;
+      padding:20px;
+    }
+    .login-modal.open {
+      display:flex;
+      animation:fadeIn .18s ease;
+    }
+    .login-container {
+      background:#111113;
+      border:1px solid #27272a;
+      border-radius:16px;
+      width:100%;
+      max-width:420px;
+      padding:40px;
+      text-align:center;
+    }
+    .login-title {
+      font-size:1.4rem;
+      font-weight:700;
+      margin-bottom:12px;
+      color:#e4e4e7;
+    }
+    .login-subtitle {
+      font-size:.9rem;
+      color:#71717a;
+      margin-bottom:32px;
+    }
+    .social-buttons {
+      display:flex;
+      flex-direction:column;
+      gap:12px;
+    }
+    .social-btn {
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      gap:10px;
+      background:#18181b;
+      border:1px solid #27272a;
+      border-radius:10px;
+      padding:14px;
+      color:#e4e4e7;
+      cursor:pointer;
+      font-size:.9rem;
+      font-weight:600;
+      transition:border-color .2s, background .2s;
+    }
+    .social-btn:hover {
+      border-color:#3f3f46;
+      background:#1c1c20;
+    }
+    .social-btn.google { color:#1f2937; }
+    .social-btn.google:hover { background:#f3f4f6; color:#1f2937; }
+    .social-btn.facebook { color:#fff; }
+    .social-btn.facebook:hover { background:#1877f2; }
+
+    /* ── PROFILE MODAL ── */
+    .profile-modal {
+      display:none;
+      position:fixed;
+      inset:0;
+      z-index:600;
+      background:rgba(0,0,0,.88);
+      backdrop-filter:blur(8px);
+      align-items:center;
+      justify-content:center;
+      padding:20px;
+    }
+    .profile-modal.open {
+      display:flex;
+      animation:fadeIn .18s ease;
+    }
+    .profile-container {
+      background:#111113;
+      border:1px solid #27272a;
+      border-radius:16px;
+      width:100%;
+      max-width:480px;
+      max-height:90vh;
+      overflow-y:auto;
+      animation:slideUp .22s cubic-bezier(.34,1.26,.64,1);
+    }
+    .profile-header {
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      padding:20px;
+      border-bottom:1px solid #27272a;
+    }
+    .profile-title { font-size:1rem; font-weight:700; }
+    .profile-close {
+      background:none;
+      border:1px solid #27272a;
+      border-radius:6px;
+      color:#71717a;
+      font-size:1.1rem;
+      cursor:pointer;
+      width:32px;
+      height:32px;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      transition:color .18s, border-color .18s;
+    }
+    .profile-close:hover {
+      color:#e4e4e7;
+      border-color:#3f3f46;
+    }
+    .profile-content {
+      padding:30px 20px;
+      text-align:center;
+    }
+    .large-avatar {
+      width:80px;
+      height:80px;
+      border-radius:50%;
+      background:#a3e635;
+      color:#09090b;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      font-size:2rem;
+      font-weight:700;
+      margin:0 auto 20px;
+    }
+    .profile-name {
+      font-size:1.3rem;
+      font-weight:700;
+      color:#e4e4e7;
+      margin-bottom:6px;
+    }
+    .profile-email {
+      font-size:.85rem;
+      color:#71717a;
+      margin-bottom:24px;
+    }
+    .profile-stats {
+      display:grid;
+      grid-template-columns:1fr 1fr;
+      gap:16px;
+      margin:24px 0;
+      padding:24px;
+      background:#18181b;
+      border-radius:10px;
+      border:1px solid #27272a;
+    }
+    .stat-item {
+      text-align:center;
+    }
+    .stat-value {
+      font-size:1.5rem;
+      font-weight:700;
+      color:#a3e635;
+    }
+    .stat-label {
+      font-size:.75rem;
+      color:#71717a;
+      margin-top:4px;
+      text-transform:uppercase;
+      letter-spacing:.05em;
+    }
+    .profile-actions {
+      display:flex;
+      flex-direction:column;
+      gap:10px;
+    }
+    .profile-action-btn {
+      background:#18181b;
+      border:1px solid #27272a;
+      border-radius:8px;
+      padding:12px;
+      color:#e4e4e7;
+      cursor:pointer;
+      font-size:.9rem;
+      font-weight:600;
+      transition:border-color .2s, background .2s;
+    }
+    .profile-action-btn:hover {
+      border-color:#a3e635;
+      background:rgba(163,230,53,.1);
+    }
+    .profile-logout-btn {
+      background:#f87171;
+      border:none;
+      color:#fff;
+    }
+    .profile-logout-btn:hover {
+      background:#f87171;
+      opacity:.85;
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="canvas"></canvas>
+
+<!-- Navbar -->
+<nav>
+  <a class="nav-left" href="#">
+    GIF<span style="color:#e4e4e7;">vault</span>
+  </a>
+  <ul class="nav-links">
+    <li><a href="#">Popular</a></li>
+    <li><a href="#">Trending</a></li>
+    <li><a href="#">My Posts</a></li>
+  </ul>
+  <div style="display:flex; align-items:center; gap:12px; margin-left:auto;">
+    <button class="btn-download" id="openPostBtn">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+        <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+      </svg>
+      Đăng GIF
+    </button>
+    <button class="profile-btn" id="profileBtn">
+      <div class="profile-avatar" id="profileInitials">?</div>
+      <span id="profileDisplay">Đăng nhập</span>
+    </button>
+  </div>
+</nav>
+
+<!-- Main Content -->
+<main>
+  <!-- Header Section -->
+  <div class="header-section">
+    <div class="search-wrap">
+      <input type="search" id="searchInput" placeholder="Tìm theo tag, tên, caption…" autocomplete="off" spellcheck="false" />
+      <svg class="sico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+      </svg>
+    </div>
+    <div class="header-right">
+      <div class="count-badge"><strong id="visibleCount">0</strong> posts</div>
+    </div>
+  </div>
+
+  <!-- Grid -->
+  <div class="masonry-grid" id="grid"></div>
+  <div id="emptyState">
+    <div class="empty-icon">�</div>
+    <p id="emptyMsg">Welcome! Post anything you feel interesting</p>
+    <button class="empty-cta" id="emptyCta">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+        <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+      </svg>
+      Start Posting
+    </button>
+  </div>
+</main>
+
+<!-- Upload Modal -->
+<div class="modal-backdrop" id="postModal">
+  <div class="modal" role="dialog" aria-modal="true">
+    <div class="modal-header">
+      <span class="modal-title">✦ Đăng GIF mới</span>
+      <button class="modal-close" id="closeModal">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="tab-row">
+        <button class="tab-btn active" data-tab="upload">📁 Tải lên máy</button>
+        <button class="tab-btn" data-tab="url">🔗 Dán URL / Giphy</button>
+      </div>
+
+      <!-- Upload pane -->
+      <div id="uploadPane">
+        <div class="drop-zone" id="dropZone">
+          <input type="file" id="fileInput" accept="image/gif,image/webp,image/png,image/jpeg" />
+          <div class="drop-icon">🖼️</div>
+          <p><strong>Kéo thả</strong> hoặc click để chọn file</p>
+          <p class="file-types">Hỗ trợ: GIF · WEBP · PNG · JPG</p>
+        </div>
+        <div id="filePreview">
+          <img id="previewThumb" src="" alt="preview" />
+          <span id="previewName"></span>
+          <button id="clearFile" title="Xóa file">✕</button>
+        </div>
+      </div>
+
+      <!-- URL pane -->
+      <div id="urlPane">
+        <label class="field-label">URL ảnh / Giphy</label>
+        <input type="url" class="field-input" id="urlInput" placeholder="https://media.giphy.com/…/giphy.gif" />
+        <div class="field-hint">Dán link Giphy, imgur, hoặc bất kỳ URL ảnh nào</div>
+        <p id="urlError" class="field-error">Không thể xem trước URL này, nhưng vẫn có thể thử đăng.</p>
+        <div style="margin-top:10px"><img id="urlPreviewImg" src="" alt="url preview" /></div>
+      </div>
+
+      <div>
+        <label class="field-label">Caption</label>
+        <textarea class="field-textarea" id="captionInput" rows="2" placeholder="Viết gì đó về GIF này…"></textarea>
+      </div>
+      <div>
+        <label class="field-label">Tags</label>
+        <input type="text" class="field-input" id="tagsInput" placeholder="vd: funny, cats, meme, cute" />
+        <div class="field-hint">Phân cách bằng dấu phẩy</div>
+      </div>
+      <p id="submitError" class="field-error">Vui lòng chọn ảnh hoặc nhập URL hợp lệ.</p>
+      <button class="btn-submit" id="submitBtn">🚀 Đăng ngay</button>
+    </div>
+  </div>
+</div>
+
+<!-- Lightbox -->
+<div id="lightbox">
+  <button class="lb-close" id="lbClose">✕</button>
+  <img id="lbImg" src="" alt="" />
+</div>
+
+<!-- Comment Panel -->
+<div class="comment-panel" id="commentPanel">
+  <div class="cp-header">
+    <span class="cp-title">💬 Bình luận</span>
+    <button class="cp-close" id="cpClose">✕</button>
+  </div>
+  <div class="cp-preview"><img id="cpThumb" src="" alt="" /></div>
+  <div class="cp-comments" id="cpComments"></div>
+  <div class="cp-input-row">
+    <textarea id="cpInput" placeholder="Viết bình luận…" rows="1"></textarea>
+    <button class="btn-send" id="cpSend">Gửi</button>
+  </div>
+</div>
+
+<!-- Login Modal -->
+<div class="login-modal" id="loginModal">
+  <div class="login-container">
+    <div class="login-title">Welcome to GIFvault</div>
+    <div class="login-subtitle">Sign in to post and interact with GIFs</div>
+    <div class="social-buttons">
+      <button class="social-btn google" id="googleLoginBtn">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M12 0c6.627 0 12 5.373 12 12s-5.373 12-12 12S0 18.627 0 12 5.373 0 12 0z"/>
+          <path fill="#fff" d="M18.266 6.466h-11.6v11.068h6.211c-.153 1.05-.86 1.881-1.815 2.287h2.923c1.716-1.408 2.708-3.552 2.708-6.016 0-.501-.046-1.001-.137-1.489l-.09-.545h-2.3v2.286h-1.427V9.752h1.427V8.61c0-.87.674-1.544 1.544-1.544h1.556v1.4z"/>
+        </svg>
+        Sign in with Google
+      </button>
+      <button class="social-btn facebook" id="facebookLoginBtn">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+          <circle cx="12" cy="12" r="12" fill="#1877f2"/>
+          <path fill="#fff" d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15h-2.5v-6H7V9h.5c1.11 0 1.5-.5 1.5-1.5V7h2v1.5c0 1-0.39 1.5-1.5 1.5h-.5v2h2.5v6z"/>
+        </svg>
+        Sign in with Facebook
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Profile Modal -->
+<div class="profile-modal" id="profileModal">
+  <div class="profile-container">
+    <div class="profile-header">
+      <span class="profile-title">Hồ sơ cá nhân</span>
+      <button class="profile-close" id="profileCloseBtn">✕</button>
+    </div>
+    <div class="profile-content">
+      <div class="large-avatar" id="largeProfileAvatar">?</div>
+      <div class="profile-name" id="profileUserName">User</div>
+      <div class="profile-email" id="profileUserEmail">user@example.com</div>
+      
+      <div class="profile-stats">
+        <div class="stat-item">
+          <div class="stat-value" id="userPostCount">0</div>
+          <div class="stat-label">Bài đăng</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-value" id="userLikeCount">0</div>
+          <div class="stat-label">Lượt thích</div>
+        </div>
+      </div>
+
+      <div class="profile-actions">
+        <button class="profile-action-btn" id="editProfileBtn">✏️ Chỉnh sửa hồ sơ</button>
+        <button class="profile-action-btn" id="myPostsBtn">📝 Bài đăng của tôi</button>
+        <button class="profile-action-btn profile-logout-btn" id="logoutBtn">🚪 Đăng xuất</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<script>
+/* ── PARTICLE ANIMATION ── */
+(() => {
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d');
+  let W, H;
+  let mx = -9999, my = -9999;
+
+  const COLORS = [
+    { r:163, g:230, b:53, weight:5 },   // accent green
+    { r:60,  g:80,  b:160, weight:3 },  // indigo
+    { r:80,  g:100, b:180, weight:2 },  // blue
+    { r:100, g:120, b:200, weight:1 },  // light blue
+  ];
+
+  const weightedColors = [];
+  COLORS.forEach(c => {
+    for (let i = 0; i < c.weight; i++) weightedColors.push(c);
+  });
+
+  function randColor() {
+    return weightedColors[Math.floor(Math.random() * weightedColors.length)];
+  }
+
+  const COUNT = 180;
+
+  class Particle {
+    constructor() {
+      this.reset();
+    }
+    reset() {
+      this.x = Math.random() * W;
+      this.y = Math.random() * H;
+      this.w = 1.5 + Math.random() * 2;
+      this.h = 3 + Math.random() * 6;
+      this.angle = (Math.random() - 0.5) * Math.PI * 0.8;
+      this.vx = 0;
+      this.vy = 0;
+      const c = randColor();
+      this.r = c.r;
+      this.g = c.g;
+      this.b = c.b;
+      this.alpha = 0.35 + Math.random() * 0.4;
+      this.rotSpeed = (Math.random() - 0.5) * 0.004;
+    }
+    update() {
+      const dx = mx - this.x;
+      const dy = my - this.y;
+      const dist = Math.sqrt(dx*dx + dy*dy) || 1;
+      const RADIUS = 150;
+
+      if (dist < RADIUS && mx > -9999) {
+        const t = (1 - dist / RADIUS);
+        const force = t * t * 1.8;
+        this.vx += (dx / dist) * force;
+        this.vy += (dy / dist) * force;
+      }
+
+      this.vx *= 0.92;
+      this.vy *= 0.92;
+      this.x += this.vx;
+      this.y += this.vy;
+      this.angle += this.rotSpeed;
+
+      if (this.x < -20) this.x = W + 20;
+      if (this.x > W + 20) this.x = -20;
+      if (this.y < -20) this.y = H + 20;
+      if (this.y > H + 20) this.y = -20;
+    }
+    draw() {
+      ctx.save();
+      ctx.translate(this.x, this.y);
+      ctx.rotate(this.angle);
+      ctx.globalAlpha = this.alpha;
+      ctx.fillStyle = `rgb(${this.r},${this.g},${this.b})`;
+      const hw = this.w / 2, hh = this.h / 2;
+      ctx.beginPath();
+      ctx.roundRect(-hw, -hh, this.w, this.h, hw);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  let pool = [];
+  function buildPool() {
+    pool = Array.from({ length: COUNT }, () => new Particle());
+  }
+
+  function resize() {
+    W = canvas.width = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+    buildPool();
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  window.addEventListener('mousemove', e => { mx = e.clientX; my = e.clientY; });
+  window.addEventListener('mouseleave', () => { mx = -9999; my = -9999; });
+  window.addEventListener('touchmove', e => { mx = e.touches[0].clientX; my = e.touches[0].clientY; }, { passive:true });
+  window.addEventListener('touchend', () => { mx = -9999; my = -9999; });
+
+  function loop() {
+    ctx.clearRect(0, 0, W, H);
+    for (let i = 0; i < pool.length; i++) {
+      pool[i].update();
+      pool[i].draw();
+    }
+    ctx.globalAlpha = 1;
+    requestAnimationFrame(loop);
+  }
+
+  loop();
+})();
+
+/* ── STORAGE ── */
+const STORE_KEY = 'gifvault_v2';
+const USER_KEY = 'gifvault_user';
+
+function loadPosts() { try { return JSON.parse(localStorage.getItem(STORE_KEY)) || []; } catch { return []; } }
+function savePosts(p) { localStorage.setItem(STORE_KEY, JSON.stringify(p)); }
+
+function loadUser() { try { return JSON.parse(localStorage.getItem(USER_KEY)); } catch { return null; } }
+function saveUser(u) { localStorage.setItem(USER_KEY, JSON.stringify(u)); }
+
+let posts = loadPosts();
+let currentUser = loadUser();
+
+/* ── DOM ── */
+const grid = document.getElementById('grid');
+const searchInput = document.getElementById('searchInput');
+const visibleCount = document.getElementById('visibleCount');
+const emptyState = document.getElementById('emptyState');
+const emptyMsg = document.getElementById('emptyMsg');
+
+const openPostBtn = document.getElementById('openPostBtn');
+const postModal = document.getElementById('postModal');
+const closeModal = document.getElementById('closeModal');
+const emptyCta = document.getElementById('emptyCta');
+
+const profileBtn = document.getElementById('profileBtn');
+const profileDisplay = document.getElementById('profileDisplay');
+const profileInitials = document.getElementById('profileInitials');
+const loginModal = document.getElementById('loginModal');
+const profileModal = document.getElementById('profileModal');
+const googleLoginBtn = document.getElementById('googleLoginBtn');
+const facebookLoginBtn = document.getElementById('facebookLoginBtn');
+const profileCloseBtn = document.getElementById('profileCloseBtn');
+const logoutBtn = document.getElementById('logoutBtn');
+const editProfileBtn = document.getElementById('editProfileBtn');
+const myPostsBtn = document.getElementById('myPostsBtn');
+
+const tabBtns = document.querySelectorAll('.tab-btn');
+const uploadPane = document.getElementById('uploadPane');
+const urlPane = document.getElementById('urlPane');
+
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+const filePreview = document.getElementById('filePreview');
+const previewThumb = document.getElementById('previewThumb');
+const previewName = document.getElementById('previewName');
+const clearFileBtn = document.getElementById('clearFile');
+
+const urlInput = document.getElementById('urlInput');
+const urlError = document.getElementById('urlError');
+const urlPreviewImg = document.getElementById('urlPreviewImg');
+
+const captionInput = document.getElementById('captionInput');
+const tagsInput = document.getElementById('tagsInput');
+const submitBtn = document.getElementById('submitBtn');
+const submitError = document.getElementById('submitError');
+
+const lightbox = document.getElementById('lightbox');
+const lbImg = document.getElementById('lbImg');
+const lbClose = document.getElementById('lbClose');
+
+const commentPanel = document.getElementById('commentPanel');
+const cpClose = document.getElementById('cpClose');
+const cpThumb = document.getElementById('cpThumb');
+const cpComments = document.getElementById('cpComments');
+const cpInput = document.getElementById('cpInput');
+const cpSend = document.getElementById('cpSend');
+
+const toast = document.getElementById('toast');
+
+/* ── HELPERS ── */
+function genId() { return 'p'+Date.now()+Math.random().toString(36).slice(2,6); }
+function initials(n) { return ((n||'AN').trim().split(/\s+/).map(w=>w[0]).join('').slice(0,2)||'AN').toUpperCase(); }
+function relTime(ts) { 
+  const s = Math.floor((Date.now()-ts)/1000);
+  if(s<60) return 'vừa xong';
+  if(s<3600) return Math.floor(s/60)+' phút trước';
+  if(s<86400) return Math.floor(s/3600)+' giờ trước';
+  return Math.floor(s/86400)+' ngày trước';
+}
+function showToast(msg, type='') {
+  toast.textContent = msg;
+  toast.className = 'show ' + type;
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => { toast.className = ''; }, 2600);
+}
+
+/* ── USER AUTH ── */
+function updateProfileUI() {
+  if (currentUser) {
+    profileInitials.textContent = initials(currentUser.name);
+    profileDisplay.textContent = currentUser.name.split(' ')[0];
+  } else {
+    profileInitials.textContent = '?';
+    profileDisplay.textContent = 'Đăng nhập';
+  }
+}
+
+function openLoginModal() {
+  if (currentUser) {
+    openProfileModal();
+  } else {
+    loginModal.classList.add('open');
+    document.body.style.overflow = 'hidden';
+  }
+}
+
+function closeLoginModal() {
+  loginModal.classList.remove('open');
+  document.body.style.overflow = '';
+}
+
+function openProfileModal() {
+  if (!currentUser) {
+    openLoginModal();
+    return;
+  }
+  document.getElementById('largeProfileAvatar').textContent = initials(currentUser.name);
+  document.getElementById('profileUserName').textContent = currentUser.name;
+  document.getElementById('profileUserEmail').textContent = currentUser.email;
+  document.getElementById('userPostCount').textContent = posts.filter(p => p.author === currentUser.name).length;
+  document.getElementById('userLikeCount').textContent = posts.reduce((sum, p) => sum + p.likes, 0);
+  
+  profileModal.classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeProfileModal() {
+  profileModal.classList.remove('open');
+  document.body.style.overflow = '';
+}
+
+function loginWithProvider(provider, name, email) {
+  currentUser = {
+    id: 'user_' + Date.now(),
+    name: name,
+    email: email,
+    provider: provider,
+    joinDate: new Date().toLocaleDateString('vi-VN')
+  };
+  saveUser(currentUser);
+  updateProfileUI();
+  closeLoginModal();
+  showToast(`Chào mừng ${name}! 👋`, 'success');
+}
+
+function logout() {
+  currentUser = null;
+  localStorage.removeItem(USER_KEY);
+  updateProfileUI();
+  closeProfileModal();
+  showToast('Bạn đã đăng xuất', 'success');
+}
+
+profileBtn.addEventListener('click', openLoginModal);
+googleLoginBtn.addEventListener('click', () => {
+  loginWithProvider('google', 'Nguyễn ' + Math.random().toString(36).substring(7), 'user@gmail.com');
+});
+facebookLoginBtn.addEventListener('click', () => {
+  loginWithProvider('facebook', 'User ' + Math.random().toString(36).substring(7), 'user@facebook.com');
+});
+profileCloseBtn.addEventListener('click', closeProfileModal);
+logoutBtn.addEventListener('click', logout);
+editProfileBtn.addEventListener('click', () => {
+  closeProfileModal();
+  showToast('Tính năng chỉnh sửa hồ sơ sẽ có trong phiên bản tiếp theo', 'success');
+});
+myPostsBtn.addEventListener('click', () => {
+  closeProfileModal();
+  if (currentUser) {
+    searchInput.value = currentUser.name;
+    filterCards(currentUser.name);
+  }
+});
+
+searchInput.addEventListener('input', e => {
+  filterCards(e.target.value);
+});
+
+/* ── LAZY LOADING ── */
+const lazyObs = new IntersectionObserver((entries) => {
+  entries.forEach(e => {
+    if (!e.isIntersecting) return;
+    const img = e.target;
+    if (img.dataset.src) {
+      img.src = img.dataset.src;
+      delete img.dataset.src;
+    }
+    lazyObs.unobserve(img);
+  });
+}, { rootMargin:'220px 0px' });
+
+/* ── CARD BUILDER ── */
+const cardMap = new Map();
+function buildCard(post) {
+  const wrap = document.createElement('div');
+  wrap.className = 'gif-card';
+  wrap.dataset.id = post.id;
+  wrap.dataset.search = [post.caption||'', post.author||'', ...(post.tags||[])].join(' ').toLowerCase();
+
+  const shimmer = document.createElement('div');
+  shimmer.className = 'shimmer';
+
+  const mediaWrap = document.createElement('div');
+  mediaWrap.className = 'media-wrap';
+
+  const img = document.createElement('img');
+  img.className = 'lazy';
+  img.loading = 'lazy';
+  img.alt = post.caption || post.tags?.join(', ') || '';
+  img.dataset.src = post.url;
+  img.addEventListener('load', () => {
+    img.classList.add('loaded');
+    wrap.classList.add('card-loaded');
+  });
+  img.addEventListener('error', () => {
+    img.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='140'%3E%3Crect fill='%23111113' width='200' height='140'/%3E%3Ctext fill='%2352525b' x='50%25' y='50%25' text-anchor='middle' dy='.3em' font-size='13'%3E⚠ Lỗi tải ảnh%3C/text%3E%3C/svg%3E";
+    wrap.classList.add('card-loaded');
+  });
+
+  const overlay = document.createElement('div');
+  overlay.className = 'overlay';
+  const tagList = document.createElement('div');
+  tagList.className = 'tag-list';
+  (post.tags || []).forEach(t => {
+    const s = document.createElement('span');
+    s.className = 'tag';
+    s.textContent = t;
+    tagList.appendChild(s);
+  });
+  overlay.appendChild(tagList);
+
+  mediaWrap.appendChild(shimmer);
+  mediaWrap.appendChild(img);
+  mediaWrap.appendChild(overlay);
+  mediaWrap.addEventListener('click', () => openLightbox(post.url, img.alt));
+
+  const caption = document.createElement('div');
+  caption.className = 'card-caption';
+  if (post.caption) caption.textContent = post.caption;
+
+  const footer = document.createElement('div');
+  footer.className = 'card-footer';
+  const av = document.createElement('div');
+  av.className = 'avatar';
+  av.textContent = initials(post.author);
+
+  const meta = document.createElement('div');
+  meta.className = 'card-meta';
+  const authorEl = document.createElement('div');
+  authorEl.className = 'card-author';
+  authorEl.textContent = post.author || 'Anonymous';
+  const timeEl = document.createElement('div');
+  timeEl.className = 'card-time';
+  timeEl.textContent = relTime(post.ts);
+  meta.appendChild(authorEl);
+  meta.appendChild(timeEl);
+
+  const actions = document.createElement('div');
+  actions.className = 'card-actions';
+
+  const likeBtn = document.createElement('button');
+  likeBtn.className = 'action-btn' + (post.liked ? ' liked' : '');
+  likeBtn.title = 'Thích';
+  likeBtn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="${post.liked?'currentColor':'none'}" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg><span>${post.likes}</span>`;
+  likeBtn.addEventListener('click', () => toggleLike(post.id, likeBtn));
+
+  const commentBtn = document.createElement('button');
+  commentBtn.className = 'action-btn';
+  commentBtn.title = 'Bình luận';
+  commentBtn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>${post.comments.length}</span>`;
+  commentBtn.addEventListener('click', () => openCommentPanel(post.id));
+
+  const delBtn = document.createElement('button');
+  delBtn.className = 'btn-delete';
+  delBtn.title = 'Xóa bài';
+  delBtn.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>`;
+  delBtn.addEventListener('click', () => deletePost(post.id));
+
+  actions.appendChild(likeBtn);
+  actions.appendChild(commentBtn);
+  actions.appendChild(delBtn);
+  footer.appendChild(av);
+  footer.appendChild(meta);
+  footer.appendChild(actions);
+
+  wrap.appendChild(mediaWrap);
+  if (post.caption) wrap.appendChild(caption);
+  wrap.appendChild(footer);
+
+  lazyObs.observe(img);
+  return wrap;
+}
+
+/* ── RENDER ── */
+function renderAll() {
+  grid.innerHTML = '';
+  cardMap.clear();
+  [...posts].sort((a, b) => b.ts - a.ts).forEach(post => {
+    const c = buildCard(post);
+    grid.appendChild(c);
+    cardMap.set(post.id, c);
+  });
+  filterCards(searchInput.value);
+}
+
+function filterCards(query) {
+  const q = query.trim().toLowerCase();
+  let visible = 0;
+  cardMap.forEach(card => {
+    const match = !q || card.dataset.search.includes(q);
+    card.style.display = match ? '' : 'none';
+    if (match) visible++;
+  });
+  visibleCount.textContent = visible;
+  emptyState.classList.toggle('visible', visible === 0);
+  emptyMsg.textContent = q ? `Không tìm thấy kết quả cho "${q}"` : 'Chưa có GIF nào. Hãy đăng cái đầu tiên!';
+}
+
+/* ── LIKE / DELETE ── */
+function toggleLike(id, btn) {
+  const post = posts.find(p => p.id === id);
+  if (!post) return;
+  post.liked = !post.liked;
+  post.likes += post.liked ? 1 : -1;
+  btn.classList.toggle('liked', post.liked);
+  btn.querySelector('svg').setAttribute('fill', post.liked ? 'currentColor' : 'none');
+  btn.querySelector('span').textContent = post.likes;
+  savePosts(posts);
+}
+
+function deletePost(id) {
+  if (!confirm('Xóa GIF này?')) return;
+  posts = posts.filter(p => p.id !== id);
+  savePosts(posts);
+  renderAll();
+  showToast('Đã xóa ✓', 'success');
+}
+
+/* ── LIGHTBOX ── */
+function openLightbox(src, alt) {
+  lbImg.src = src;
+  lbImg.alt = alt;
+  lightbox.classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeLightbox() {
+  lightbox.classList.remove('open');
+  lbImg.src = '';
+  document.body.style.overflow = '';
+}
+
+lbClose.addEventListener('click', closeLightbox);
+lightbox.addEventListener('click', e => {
+  if (e.target === lightbox) closeLightbox();
+});
+
+/* ── COMMENT PANEL ── */
+let activeCpId = null;
+
+function openCommentPanel(id) {
+  activeCpId = id;
+  const post = posts.find(p => p.id === id);
+  cpThumb.src = post.url;
+  renderComments(post);
+  commentPanel.classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeCommentPanel() {
+  commentPanel.classList.remove('open');
+  document.body.style.overflow = '';
+  activeCpId = null;
+}
+
+cpClose.addEventListener('click', closeCommentPanel);
+
+function renderComments(post) {
+  cpComments.innerHTML = '';
+  if (!post.comments.length) {
+    cpComments.innerHTML = '<div class="no-comments">Chưa có bình luận nào 💬</div>';
+    return;
+  }
+  post.comments.forEach(c => {
+    const item = document.createElement('div');
+    item.className = 'comment-item';
+    item.innerHTML = `<div class="comment-avatar">${initials(c.author)}</div><div class="comment-body"><div class="comment-name">${c.author||'Ẩn danh'}</div><div class="comment-text">${c.text}</div><div class="comment-time">${relTime(c.ts)}</div></div>`;
+    cpComments.appendChild(item);
+  });
+  cpComments.scrollTop = cpComments.scrollHeight;
+}
+
+cpSend.addEventListener('click', sendComment);
+cpInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendComment();
+  }
+});
+
+function sendComment() {
+  const text = cpInput.value.trim();
+  if (!text || !activeCpId) return;
+  const post = posts.find(p => p.id === activeCpId);
+  if (!post) return;
+  const c = {id: genId(), author: currentUser ? currentUser.name : 'Ẩn danh', text, ts: Date.now()};
+  post.comments.push(c);
+  savePosts(posts);
+  renderComments(post);
+  const card = cardMap.get(activeCpId);
+  if (card) {
+    const sp = card.querySelectorAll('.action-btn')[1]?.querySelector('span');
+    if (sp) sp.textContent = post.comments.length;
+  }
+  cpInput.value = '';
+}
+
+/* ── MODAL ── */
+function openModal() {
+  if (!currentUser) {
+    showToast('Vui lòng đăng nhập trước khi đăng GIF', 'error');
+    openLoginModal();
+    return;
+  }
+  postModal.classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeModalFn() {
+  postModal.classList.remove('open');
+  document.body.style.overflow = '';
+  resetForm();
+}
+
+openPostBtn.addEventListener('click', openModal);
+emptyCta.addEventListener('click', openModal);
+closeModal.addEventListener('click', closeModalFn);
+postModal.addEventListener('click', e => {
+  if (e.target === postModal) closeModalFn();
+});
+
+/* ── TABS ── */
+let currentTab = 'upload';
+tabBtns.forEach(btn => {
+  btn.addEventListener('click', () => {
+    tabBtns.forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentTab = btn.dataset.tab;
+    uploadPane.style.display = currentTab === 'upload' ? 'block' : 'none';
+    urlPane.classList.toggle('show', currentTab === 'url');
+  });
+});
+
+/* ── FILE UPLOAD ── */
+let selectedFile = null;
+
+dropZone.addEventListener('dragover', e => {
+  e.preventDefault();
+  dropZone.classList.add('drag-over');
+});
+
+dropZone.addEventListener('dragleave', () => {
+  dropZone.classList.remove('drag-over');
+});
+
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('drag-over');
+  if (e.dataTransfer.files.length) {
+    handleFileSelect(e.dataTransfer.files[0]);
+  }
+});
+
+fileInput.addEventListener('change', e => {
+  if (e.target.files.length) {
+    handleFileSelect(e.target.files[0]);
+  }
+});
+
+function handleFileSelect(file) {
+  selectedFile = file;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    previewThumb.src = e.target.result;
+    previewName.textContent = file.name;
+    filePreview.classList.add('show');
+  };
+  reader.readAsDataURL(file);
+}
+
+clearFileBtn.addEventListener('click', () => {
+  selectedFile = null;
+  filePreview.classList.remove('show');
+  fileInput.value = '';
+});
+
+/* ── URL PREVIEW ── */
+urlInput.addEventListener('change', () => {
+  const url = urlInput.value.trim();
+  if (!url) {
+    urlPreviewImg.classList.remove('show');
+    urlError.classList.remove('show');
+    return;
+  }
+  
+  const img = new Image();
+  img.onload = () => {
+    urlPreviewImg.src = url;
+    urlPreviewImg.classList.add('show');
+    urlError.classList.remove('show');
+  };
+  img.onerror = () => {
+    urlPreviewImg.classList.remove('show');
+    urlError.classList.add('show');
+  };
+  img.src = url;
+});
+
+/* ── SUBMIT ── */
+submitBtn.addEventListener('click', submitPost);
+
+function submitPost() {
+  submitError.classList.remove('show');
+  
+  let imageUrl = '';
+  if (selectedFile) {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      imageUrl = e.target.result;
+      createPost(imageUrl);
+    };
+    reader.readAsDataURL(selectedFile);
+  } else if (currentTab === 'url') {
+    imageUrl = urlInput.value.trim();
+    if (!imageUrl) {
+      submitError.classList.add('show');
+      return;
+    }
+    createPost(imageUrl);
+  } else {
+    submitError.classList.add('show');
+    return;
+  }
+}
+
+function createPost(url) {
+  const post = {
+    id: genId(),
+    url: url,
+    caption: captionInput.value.trim(),
+    tags: tagsInput.value.trim().split(',').map(t => t.trim()).filter(t => t),
+    author: currentUser ? currentUser.name : 'Anonymous',
+    ts: Date.now(),
+    likes: 0,
+    liked: false,
+    comments: []
+  };
+  
+  posts.unshift(post);
+  savePosts(posts);
+  renderAll();
+  closeModalFn();
+  showToast('Đã đăng! 🎉', 'success');
+}
+
+function resetForm() {
+  selectedFile = null;
+  filePreview.classList.remove('show');
+  fileInput.value = '';
+  urlInput.value = '';
+  urlPreviewImg.classList.remove('show');
+  urlError.classList.remove('show');
+  captionInput.value = '';
+  tagsInput.value = '';
+  submitError.classList.remove('show');
+  currentTab = 'upload';
+  uploadPane.style.display = 'block';
+  urlPane.classList.remove('show');
+  tabBtns.forEach(b => b.classList.remove('active'));
+  tabBtns[0].classList.add('active');
+}
+
+/* ── INITIAL RENDER ── */
+// Clear old data on first load
+localStorage.removeItem(STORE_KEY);
+posts = [];
+savePosts(posts);
+
+updateProfileUI();
+renderAll();
+</script>
+</body>
+</html>
